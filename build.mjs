@@ -5,7 +5,8 @@ function patch(before,after){
  if(!html.includes(before))throw Error('Hosted UI needs updating for '+before)
  html=html.replace(before,()=>after)
 }
-patch('<html lang=en>','<html lang=en data-server data-mode="live" data-cloud>')
+const mailReady=process.env.VERCEL_ENV==='production'&&process.env.RESEND_API_KEY&&process.env.EMAIL_FROM
+patch('<html lang=en>','<html lang=en data-server data-mode="live" data-cloud'+(mailReady?'':' data-mail-paused')+'>')
 patch("bank&&enabled?'<label>Confirm", "enabled?'<label>Confirm")
 patch('if(signup)bankSetup(true)','if(signup && stateReady)bankSetup(true)')
 patch("let bank='',signup=true","let stateReady=false;let bank='',signup=true")
@@ -27,7 +28,7 @@ patch('choose(10000)\n}\nfunction home()',`choose(10000)
  }
 }
 function home()`)
-patch("Use a unique password.","Add a recovery email in your dashboard after signing up.")
+patch("Use a unique password.","Use a unique password with at least 8 characters.")
 patch("Verify your email for password recovery. You can also receive tip and withdrawal alerts.","Verify your email to reset your password. Tip alerts are optional.")
 patch("Email me about tips and withdrawals","Email me when I receive a tip")
 const preview=html.match(/if\(!state.enabled&&!state.address\)\{[\s\S]*?(?= function connected\(address,alerts\))/)

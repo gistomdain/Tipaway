@@ -220,6 +220,11 @@ body:has(#landing:not([hidden])){background:#fffbf4;color:#211b17}
 <label id="nameRow">Display name<input id="person" placeholder="Ada Okafor" maxlength="36" autocomplete="name" required></label>
 <label>Username<input id="user" placeholder="ada" required pattern="[a-z0-9_]{2,24}" title="Use 2–24 letters, digits or underscores" maxlength="24" autocomplete="username" autocapitalize="none"></label>
 <small id="sample"></small>
+<div id="signupMail" hidden>
+<label>Email <span style="font-weight:400;color:#786659">(optional)</span>
+<input type="email" id="signupAddress" autocomplete="email" maxlength="254" placeholder="you@example.com" aria-describedby="emailHint" disabled></label>
+<small id="emailHint">Verify your email for password resets and tip alerts.</small>
+</div>
 <label>Password<input id="pass" type="password" placeholder="At least 8 characters" minlength="8" maxlength="128" required autocomplete="new-password"></label>
 <small>Demo only. Use a test password.</small>
 <button id="forgot" type="button" class="link" style="padding:10px 0;margin-left:auto;margin-right:0" onclick="forgotPassword($('user').value)">Forgot password?</button><div id="authError" role="alert"></div>
@@ -3158,6 +3163,10 @@ function forgotPassword(handle='',step=false){
 }
 function gate(){
  $('forgot').hidden=signup
+ const paused=document.documentElement.hasAttribute('data-mail-paused')
+ $('signupMail').hidden=!signup||!online
+ $('signupAddress').disabled=!signup||!online||paused
+ if(paused)$('emailHint').textContent='Email verification is paused. You can add an email later from your dashboard.'
  $('gate').hidden=false
  q('main').hidden=q('header button').hidden=$('dash').hidden=true
  $('nameRow').hidden=$('person').disabled=$('sample').hidden=!signup
@@ -3196,6 +3205,7 @@ async function openOwner(){
 $('auth').onsubmit=async e=>{
  e.preventDefault()
  const handle=$('user').value,name=$('person').value.trim(),password=$('pass').value
+ const address=signup&&!$('signupAddress').disabled?$('signupAddress').value.trim():''
  if(signup&&!name)return $('authError').textContent='Enter your display name.'
  if(handle==='preview')return $('authError').textContent='Choose another username.'
  $('enter').setAttribute('aria-busy','true');const originalLabel=$('enter').textContent
@@ -3204,7 +3214,21 @@ $('auth').onsubmit=async e=>{
  try{
  account=online?await api(signup?'signup':'login',{handle,name,password}):await localAuth(handle,name,password)
  $('pass').value=''
+ $('signupAddress').value=''
  await openOwner()
+ if(address){
+  show(mark('loading')+'<h2>Sending your code…</h2><p id="sendingCode">Your account is ready.</p>')
+  const pending=$('sendingCode')
+  try{
+   await api(account.id+'/email',{action:'start',address,password})
+   if(box.open&&pending.isConnected)await emailSettings(address)
+  }catch(err){
+   if(!box.open||!pending.isConnected)return
+   show('<h2>Account created</h2><p id="deliveryError"></p><button class="primary" onclick="emailSettings()">Try again</button><button class="link" onclick="box.close()">Verify later</button>')
+   $('deliveryError').textContent='Email not verified. '+err.message
+  }
+  return
+ }
  if(signup)bankSetup(true)
  }catch(err){$('authError').textContent=err.message||'Unable to sign in.'}
  finally{$('enter').removeAttribute('aria-busy');$('enter').textContent=originalLabel;$('enter').disabled=$('switch').disabled=false}
@@ -3646,13 +3670,13 @@ function eventCard(n,toast=false){
  }else el.onclick=openInbox
  return el
 }
-async function emailSettings(){
+async function emailSettings(sentAddress=""){
  $('drawer').close()
  show('<h2>Email alerts</h2><p id="mailStatus">Checking settings…</p><button class="link" onclick="box.close()">Close</button>')
  const status=$('mailStatus')
  let state
  const path=account.id+'/email'
- try{state=online?await api(path):{enabled:false}}
+ try{state=sentAddress?{enabled:true}:online?await api(path):{enabled:false}}
  catch{status.textContent='Unable to load settings. Please retry.';return}
  if(!status.isConnected||!box.open)return
  const close='<button class="link" onclick="box.close()">Done</button>'
@@ -3663,6 +3687,11 @@ async function emailSettings(){
  return
  }
  function connected(address,alerts){
+ if(sentAddress){
+  show(mark('success')+'<h2>Email verified</h2><p>You can now reset your password by email. Tip alerts are '+(alerts?'on':'off')+'.</p><button class="primary" id="emailDone">Continue</button>')
+  $('emailDone').onclick=()=>{box.close();if(!document.documentElement.hasAttribute('data-cloud')||stateReady)bankSetup(true)}
+  return
+ }
  show('<h2>Email &amp; recovery</h2><div class="target" id="verified"></div><p>Use this verified email to reset your password. Email alerts are '+(alerts?'on':'off')+'.</p><button id="disableMail">'+(alerts?'Turn off':'Turn on')+' email alerts</button><div role="alert" id="mailErr"></div>'+close)
  $('verified').textContent=address
  $('disableMail').onclick=async()=>{
@@ -3676,6 +3705,8 @@ async function emailSettings(){
  show('<h2>'+(verify?'Check your inbox':'Email &amp; recovery')+'</h2>'+(verify?'<p id="sentTo"></p>':desc)+
  '<form id="mailForm"><label>'+(verify?'Verification code<input id="mailInput" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6 digits">':'Email address<input id="mailInput" type="email" required autocomplete="email" placeholder="you@example.com"></label><label>Current password<input type="password" id="mailPassword" autocomplete="current-password" required>')+'</label>'+(verify?'<label><input id="alertsOpt" type="checkbox" style="width:auto"> Email me about tips and withdrawals</label>':'')+'<div id="mailErr" role="alert"></div><button class="primary" id="mailSubmit">'+(verify?'Verify email':'Send verification code')+'</button></form><button class="link" id="mailBack">'+(verify?'Change email or resend':'Cancel')+'</button>')
  if(verify)$('sentTo').textContent='Enter the code sent to '+address+'. It expires in 10 minutes.'
+ if(verify&&sentAddress)$('mailBack').insertAdjacentHTML('afterend','<button type="button" class="link" onclick="box.close()">Verify later</button>')
+ if(!verify&&sentAddress)$('mailInput').value=sentAddress
  $('mailBack').onclick=()=>verify?form():box.close()
  $('mailInput').focus()
  $('mailForm').onsubmit=async e=>{
@@ -3688,7 +3719,7 @@ async function emailSettings(){
  }catch(err){if(btn.isConnected){$('mailErr').textContent=err.message;done();back.disabled=false}}
  }
  }
- form()
+ form(sentAddress)
 }
 function openInbox(){
  $('toast').replaceChildren()

@@ -68,4 +68,8 @@ Review the draft privacy policy and terms before launch. Contact Us saves the re
 
 ## Vercel
 
-The Vercel build publishes only the standalone browser demo. Payments are simulated and accounts stay in browser storage. The Node backend needs a persistent server and database.
+The hosted build runs node build.mjs. It uses api/backend.mjs and cloud-pay.mjs with a private Vercel Blob store (BLOB_READ_WRITE_TOKEN). Keep production storage credentials out of untrusted preview deployments. Preserve this store when redeploying. Hosted sign-in uses username and password with a 24-hour session. Browser demo accounts do not transfer. Hosted email recovery and email alerts are unavailable. Review hosted contact submissions under prod/contact in private storage.
+
+Before taking payments, confirm Paystack supports your business and split settlements. Set the live webhook to https://tipaway-six.vercel.app/api/paystack/webhook and configure PAYSTACK_SECRET_KEY as a sensitive production variable. Set ENABLE_LIVE=yes and redeploy. To pause checkout unset ENABLE_LIVE and redeploy, then reconcile outstanding charges in Paystack. The callback URL is tied to the production domain. Only verified, active subaccounts can receive tips. Paystack handles settlement automatically. Dashboard totals are gross successful charges and do not account for subsequent reversals or refunds.
+
+Run node test-cloud.mjs for mocked payment checks. Verify the provider's subaccount, fee and transaction response fields against an approved integration before inviting payers. Monitor Blob quotas and operation counts. Each account's history is stored with its profile, so plan migration to a transactional ledger before scaling.

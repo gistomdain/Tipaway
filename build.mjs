@@ -1,32 +1,40 @@
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 mkdirSync('public',{recursive:true})
-const html=readFileSync('index.html','utf8')
- .replace('<html lang=en>','<html lang=en data-server data-mode="live" data-cloud>')
- .replace("bank&&enabled?'<label>Confirm", "enabled?'<label>Confirm")
- .replace('if(signup)bankSetup(true)','if(signup && stateReady)bankSetup(true)')
- .replace("let bank='',signup=true","let stateReady=false;let bank='',signup=true")
- .replace('profile=state.profile;bank=',"stateReady=!!state.payments;profile=state.profile;bank=")
- .replace('function checkout(){',`function checkout(){
+let html=readFileSync('index.html','utf8')
+function patch(before,after){
+ if(!html.includes(before))throw Error('Hosted UI needs updating for '+before)
+ html=html.replace(before,()=>after)
+}
+patch('<html lang=en>','<html lang=en data-server data-mode="live" data-cloud>')
+patch("bank&&enabled?'<label>Confirm", "enabled?'<label>Confirm")
+patch('if(signup)bankSetup(true)','if(signup && stateReady)bankSetup(true)')
+patch("let bank='',signup=true","let stateReady=false;let bank='',signup=true")
+patch('profile=state.profile;bank=',"stateReady=!!state.payments;profile=state.profile;bank=")
+patch('function checkout(){',`function checkout(){
  if(!stateReady)return show(mark('pending')+'<h2>Tips are paused</h2><p>Payments aren’t available yet. Please check back later.</p><button onclick="box.close()">Close</button>')`)
- .replace('profile=await api(id+\'/public\')||profile;', "profile=await api(id+'/public');stateReady=!!profile.payments;")
- .replace("walletView(data,total);",`stateReady=!!data.payments
+patch('profile=await api(id+\'/public\')||profile;', "profile=await api(id+'/public');stateReady=!!profile.payments;")
+patch("walletView(data,total);",`stateReady=!!data.payments
  if(!stateReady){
   $('bankInfo').textContent='Bank setup and tips are paused until Paystack is connected.'
   $('connect').hidden=true
  }
  walletView(data,total);`)
- .replace('const needsBank=enabled&&!bank',"const needsBank=stateReady&&!bank")
- .replace("list.append(emptyState('tips'", "if(!stateReady)list.append(emptyState('tips','Your page is ready','Personalise your profile while payments are paused.'));else list.append(emptyState('tips'")
- .replace('choose(10000)\n}\nfunction home()',`choose(10000)
+patch('const needsBank=enabled&&!bank',"const needsBank=stateReady&&!bank")
+patch("list.append(emptyState('tips'", "if(!stateReady)list.append(emptyState('tips','Your page is ready','Personalise your profile while payments are paused.'));else list.append(emptyState('tips'")
+patch('choose(10000)\n}\nfunction home()',`choose(10000)
  if(guest&&!profile.ready){
   q('main section').innerHTML='<h2>Tips are paused</h2><p>This page isn’t accepting payments yet. Please check back later.</p>'
  }
 }
 function home()`)
- .replace("$('forgot').hidden=signup","$('forgot').hidden=true")
- .replace("Use a unique password.","Save your password securely. Email recovery is not available yet.")
- .replace('q("header button").hidden=true;init()',`$('emailOptions').hidden=true
+patch("$('forgot').hidden=signup","$('forgot').hidden=true")
+patch("Use a unique password.","Save your password securely. Email recovery is not available yet.")
+patch('q("header button").hidden=true;init()',`$('emailOptions').hidden=true
  q('#dash button[onclick="emailSettings()"]').hidden=true
  q("header button").hidden=true;init()`)
- .replace('setInterval(()=>{if(!document.hidden&&online)syncInbox()},10000)', 'setInterval(()=>{if(!document.hidden&&online&&stateReady)syncInbox()},60000)')
+patch('setInterval(()=>{if(!document.hidden&&online)syncInbox()},10000)', 'setInterval(()=>{if(!document.hidden&&online&&stateReady)syncInbox()},60000)')
+patch("done();if(save.isConnected)$('warn').textContent='Choose a readable image.'","if($('warn'))$('warn').textContent='Choose a readable image.'")
+patch("render();refreshBank();await dashboard()", "render();refreshBank();await dashboard(false,null,state)")
+patch("function dashboard(quiet=false,origin=null)", "function dashboard(quiet=false,origin=null,initial=null)")
+patch("data=online?await api(account.id+'/owner'):localWallet()", "data=initial||(online?await api(account.id+'/owner'):localWallet())")
 writeFileSync('public/index.html',html)

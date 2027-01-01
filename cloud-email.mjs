@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs'
 const logo=readFileSync(new URL('./TipAway-logo.png',import.meta.url)).toString('base64')
-import {createHmac,randomInt,randomUUID,timingSafeEqual} from 'node:crypto'
+import {createHash,createHmac,randomInt,randomUUID,timingSafeEqual} from 'node:crypto'
 const {RESEND_API_KEY:key,EMAIL_FROM:from}=process.env
 export const enabled=!!(key&&from&&process.env.VERCEL_ENV==='production')
 const mode='live'
@@ -13,6 +13,17 @@ const transport=(...args)=>fetch(...args)
  if(!r.ok||!(await r.json()).id)throw Error('Email rejected')
  }
 
+const emailPath=address=>'emails/'+createHash('sha256').update(address.trim().toLowerCase()).digest('hex')
+export async function resolveAccount(store,value){
+ if(typeof value!=='string'||value.length>254)return null
+ const id=value.trim().toLowerCase()
+ if(!id.includes('@'))return /^[a-z0-9_]{2,24}$/.test(id)&&id!=='preview'?id:null
+ const owner=(await store.read(emailPath(id)))?.data.owner
+ if(!owner)return null
+ // A reservation alone must never grant access.
+ const user=(await store.read('users/'+owner))?.data
+ return user?.email?.toLowerCase()===id?owner:null
+}
 const signature=(h,kind,id,code)=>createHmac('sha256',key).update(JSON.stringify([h,kind,id,code])).digest('hex')
 const invalid='That code is invalid or expired. Request a new one if needed.'
 async function issue(store,r,kind,address,session){
@@ -67,6 +78,9 @@ export async function settings(store,r,session,input){
  }
  if(action==='verify'&&!u.email){
   u.email=await check(store,r,'enroll',code,session)
+  const path=emailPath(u.email),existing=await store.read(path)
+  if(existing&&existing.data.owner!==u.profile.handle)store.fail(409,'This email is already linked to another account.')
+  if(!existing)await store.write(path,{owner:u.profile.handle})
   u.alerts=alerts===true
  }else if(u.email&&['on','off'].includes(action))u.alerts=action==='on'
  else store.fail(400,'Please reopen email settings.')

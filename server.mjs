@@ -41,18 +41,25 @@ http.createServer(async(req,res)=>{
  }
  const key=req.headers.cookie?.match(/(?:^|; *)ta=([a-f0-9]{64})/)?.[1],session=sessions.get(key)
  const lookup=h=>db.prepare('SELECT * FROM users WHERE handle=?').get(h)
+ const identify=value=>{
+  if(typeof value!=='string'||value.length>254)return null
+  const id=value.trim().toLowerCase()
+  if(!id.includes('@'))return /^[a-z0-9_]{2,24}$/.test(id)&&id!=='preview'?id:null
+  const matches=db.prepare('SELECT owner FROM recovery WHERE address=? COLLATE NOCASE LIMIT 2').all(id)
+  return matches.length===1?matches[0].owner:null
+ }
  const cookie=(v,t)=>res.setHeader('Set-Cookie','ta='+v+'; HttpOnly; Path=/; SameSite=Lax; Max-Age='+t+(req.socket.encrypted||req.headers['x-forwarded-proto']==='https'?'; Secure':''))
  if(post&&['/api/forgot','/api/reset'].includes(path)){
- const {handle,code,password}=input
+ const {code,password}=input
+ const handle=identify(input.handle)
  if(!mail.enabled)return send({error:'Email recovery is not configured on this server.'},503)
- if(typeof handle!=='string'||!/^[a-z0-9_]{2,24}$/.test(handle))return send({error:'Enter a valid username.'},400)
  if(path==='/api/forgot'){
  send({ok:true})
- mail.requestReset(handle,req.socket.remoteAddress)
+ if(handle)mail.requestReset(handle,req.socket.remoteAddress)
  return
  }
  if(typeof password!=='string'||password.length<8||password.length>128)return send({error:'Use 8 to 128 characters.'},400)
- if(!mail.consume(handle,code))return send({error:'That code is invalid or expired. Check it or request another.'},400)
+ if(!handle||!mail.consume(handle,code))return send({error:'That code is invalid or expired. Check it or request another.'},400)
  const salt=token(),hash=await promisify(scrypt)(password,salt,64)
  db.prepare('UPDATE users SET salt=?,hash=? WHERE handle=?').run(salt,hash,handle)
  for(const [id,s] of sessions)if(s.handle===handle)sessions.delete(id)
@@ -60,17 +67,18 @@ http.createServer(async(req,res)=>{
  }
  if(path==='/api/logout' &&post){sessions.delete(key);cookie('',0);return send({})}
  if(post&&['/api/signup','/api/login'].includes(path)){
- const {handle,name,password}=input
- if(typeof handle!=='string'||!/^[a-z0-9_]{2,24}$/.test(handle)||handle==='preview'||typeof password!=='string'||password.length<8||password.length>128)throw Error()
+ const {name,password}=input
+ const handle=path.endsWith('signup')?input.handle:identify(input.handle)
+ if((path.endsWith('signup')&&(typeof handle!=='string'||!/^[a-z0-9_]{2,24}$/.test(handle)||handle==='preview'))||typeof password!=='string'||password.length<8||password.length>128)throw Error()
  const ip=req.socket.remoteAddress,now=Date.now(),recent=(attempts.get(ip)||[]).filter(t=>now-t<60000)
  if(recent.length>=20)return send({error:'Please wait a minute before trying again.'},429)
  attempts.set(ip,[...recent,now])
- const row=lookup(handle),salt=row?.salt||token(),hash=await promisify(scrypt)(password,salt,64)
+ const row=handle?lookup(handle):null,salt=row?.salt||token(),hash=await promisify(scrypt)(password,salt,64)
  if(path.endsWith('signup')){
  if(typeof name!=='string'||!name.trim()||name.length>36)throw Error()
  if(lookup(handle))return send({error:'That link is taken. Try another username.'},409)
  db.prepare('INSERT INTO users VALUES(?,?,?,?,?)').run(handle,salt,hash,JSON.stringify({name,handle,bio:'Thanks for supporting my work!',photo:''}),'')
- }else if(!row||lookup(handle)?.salt!==salt||!timingSafeEqual(row.hash,hash))return send({error:'Check your username and password.'},401)
+ }else if(!row||lookup(handle)?.salt!==salt||!timingSafeEqual(row.hash,hash))return send({error:'Check your email or username and password.'},401)
  const sid=token();sessions.delete(key);sessions.set(sid,{handle,expires:Date.now()+86400000});cookie(sid,86400)
  return send({id:handle})
  }

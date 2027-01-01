@@ -51,13 +51,14 @@ async function handle(req){
  const requireMail=()=>{if(!mail.enabled)fail(503,'Email is unavailable right now. Please try again later.')}
  if(post&&['forgot','reset'].includes(route)){
   requireMail()
-  const h=input.handle
-  if(!valid(h))fail(400,'Enter your username.')
   await limit(req,route,12)
+  const resolve=()=>mail.resolveAccount(storage,input.handle)
   if(route==='forgot'){
-   waitUntil(mail.forgot(storage,h).catch(err=>{if(err.status!==429)console.error('Recovery email failed')}))
+   waitUntil(resolve().then(h=>h&&mail.forgot(storage,h)).catch(err=>{if(err.status!==429)console.error('Recovery email failed')}))
    return reply({ok:true})
   }
+  const h=await resolve()
+  if(!h)fail(400,'That code is invalid or expired. Request a new one if needed.')
   return reply(await mail.reset(storage,h,input),cookie('',0))
  }
  if(post&&route==='contact'){
@@ -68,15 +69,16 @@ async function handle(req){
   return reply({ok:true})
  }
  if(post&&['signup','login'].includes(route)){
-  const {handle:h,name,password}=input
-  if(!valid(h)||typeof password!=='string'||password.length<8||password.length>128)fail(400,'Check your username and password.')
+  const {name,password}=input
   const signup=route==='signup'
+  if((signup&&!valid(input.handle))||typeof password!=='string'||password.length<8||password.length>128)fail(400,'Check your details and try again.')
   if(signup&&(typeof name!=='string'||!name.trim()||name.length>36))fail(400,'Enter your display name.')
   await limit(req,'auth',24)
-  const path='users/'+h,r=await read(path)
+  const h=signup?input.handle:await mail.resolveAccount(storage,input.handle)
+  const path='users/'+h,r=h?await read(path):null
   if(signup&&r)fail(409,'That link is taken. Try another username.')
   const salt=r?.data.salt||token(),hash=await derive(password,salt)
-  if(!signup&&(!r||!timingSafeEqual(hash,Buffer.from(r.data.hash,'hex'))))fail(401,'Check your username and password.')
+  if(!signup&&(!r||!timingSafeEqual(hash,Buffer.from(r.data.hash,'hex'))))fail(401,'Check your email or username and password.')
   const u=r?.data||{salt,hash:hash.toString('hex'),profile:{name:name.trim(),handle:h,bio:'Thanks for supporting my work!',photo:''},sessions:{},tips:[]}
   const secret=token()
   u.sessions=Object.fromEntries(Object.entries(u.sessions).filter(([,end])=>end>Date.now()).slice(-4))

@@ -218,7 +218,7 @@ body:has(#landing:not([hidden])){background:#fffbf4;color:#211b17}
 <h2 id="welcome">Create your link</h2>
 <form id="auth">
 <label id="nameRow">Display name<input id="person" placeholder="Ada Okafor" maxlength="36" autocomplete="name" required></label>
-<label>Username<input id="user" placeholder="ada" required pattern="[a-z0-9_]{2,24}" title="Use 2–24 letters, digits or underscores" maxlength="24" autocomplete="username" autocapitalize="none"></label>
+<label><span id="identityLabel">Username</span><input id="user" placeholder="ada" required pattern="[a-z0-9_]{2,24}" title="Use 2–24 letters, digits or underscores" maxlength="24" autocomplete="username" autocapitalize="none"></label>
 <small id="sample"></small>
 <div id="signupMail" hidden>
 <label>Email <span style="font-weight:400;color:#786659">(optional)</span>
@@ -3129,11 +3129,11 @@ function saveLocal(data){
 }
 function forgotPassword(handle='',step=false){
  const preview=!online
- const message=step?'If this username has a verified email, a six-digit code is on its way. It expires in 10 minutes.':'Enter your username to get a code at your verified email address.'
+ const message=step?'If a verified email matches, a six-digit code is on its way. It expires in 10 minutes.':'We’ll send a code to your verified email.'
  show(`<span class="brandMini"><img style="position:static;transform:none;width:100%;border-radius:0" alt="TipAway" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjQxIDY1IDU3NCAxMDYiPjxnIGlkPSJTeW1ib2wiPjxjaXJjbGUgaWQ9IkNvaW4iIGN4PSIxMjAuOCIgY3k9IjkzLjIiIHI9IjI1LjEiIGZpbGw9IiNFNTcwMUMiLz48cGF0aCBpZD0iU21pbGUiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZmlsbD0iI0U1NzAxQyIgZD0iTTQ0IDE1MCBDNDEgMTM4IDUzIDEyMCA3MCAxMjAuNSBDODYgMTIwLjUgOTMgMTMxIDExNCAxMzAuMyBDMTM0IDEzMCAxNTEgMTE2IDE2NCAxMDUgQzE3MyA5NyAxODMgMTAzIDE3OSAxMTUgQzE3MSAxNDIgMTQwIDE2OSAxMDggMTY4IEM4NSAxNjcgNzkgMTUzIDYwIDE1OCBDNTEgMTYxIDQ2IDE1NyA0NCAxNTAgWiBNNjEgMTM3IEM4MSAxNTEgMTAxIDE1MiAxMjUgMTM5IEMxMDIgMTQ2IDgyIDE0NCA2MSAxMzcgWiIvPjwvZz48ZyBpZD0iV29yZG1hcmsiPjxwYXRoIGlkPSJUIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGZpbGw9IiMyOTIzMUUiIGQ9Ik0yMTMgNzcuNSBIMjUzIEMyNjQgNzcuNSAyNjQgOTQuNSAyNTMgOTQuNSBIMjQyLjMgVjEzNyBDMjQyLjMgMTQ5IDIyMy44IDE0OSAyMjMuOCAxMzcgVjk0LjUgSDIxMyBDMjAxLjUgOTQuNSAyMDEuNSA3Ny41IDIxMyA3Ny41IFoiLz48cGF0aCBpZD0iaSIgZmlsbC1ydWxlPSJldmVub2RkIiBmaWxsPSIjMjkyMzFFIiBkPSJNMjY1IDEwMyBDMjY1IDkxLjUgMjgyLjggOTEuNSAyODIuOCAxMDMgVjEzNyBDMjgyLjggMTQ5IDI2NSAxNDkgMjY1IDEzNyBaIE0yNjQuNSA4MS41IEMyNjQuNSA2OSAyODMuNCA2OSAyODMuNCA4MS41IEMyODMuNCA5NCAyNjQuNSA5NCAyNjQuNSA4MS41IFoiLz48cGF0aCBpZD0icCIgZmlsbC1ydWxlPSJldmVub2RkIiBmaWxsPSIjMjkyMzFFIiBkPSJNMjkwLjQgMTAzIEMyOTAuNCA5MyAzMDQgOTEgMzA3LjUgOTkuNiBDMzE5IDg4IDM0NS40IDk1IDM0NS40IDEyMCBDMzQ1LjQgMTQzIDMyMiAxNTIgMzA4LjUgMTQwIFYxNTkgQzMwOC41IDE3MC41IDI5MC40IDE3MC41IDI5MC40IDE1OSBaIE0zMDguNSAxMTkuNCBDMzA4LjUgMTMyIDMyNyAxMzIgMzI3IDExOS40IEMzMjcgMTA2LjUgMzA4LjUgMTA2LjUgMzA4LjUgMTE5LjQgWiIvPjxwYXRoIGlkPSJBIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGZpbGw9IiMyOTIzMUUiIGQ9Ik0zNTkgMTMzIEwzODEgODQgQzM4NSA3NC4zIDQwMCA3NC4zIDQwNC41IDg0IEw0MjYuNiAxMzMgQzQzMS41IDE0NSA0MTQgMTUxIDQwOS41IDE0MC41IEw0MDUuOCAxMzEuNiBIMzc5LjUgTDM3NiAxNDAgQzM3MSAxNTEgMzU0IDE0NS41IDM1OSAxMzMgWiBNMzg0LjcgMTE3IEg0MDAuOCBMMzkyLjYgOTYuNSBaIi8+PHBhdGggaWQ9InciIGZpbGwtcnVsZT0iZXZlbm9kZCIgZmlsbD0iIzI5MjMxRSIgZD0iTTQyMy41IDEwNiBDNDE5LjUgOTUgNDM2LjUgOTAgNDQwIDEwMC41IEw0NDYuNiAxMjMuNSBMNDUzIDEwMSBDNDU1LjMgOTIuNyA0NjkgOTIuNyA0NzEgMTAxIEw0NzcuNyAxMjMuNCBMNDg0IDEwMSBDNDg3IDkwLjUgNTA0IDk1IDUwMCAxMDYgTDQ4OCAxMzkgQzQ4NSAxNDguNSA0NzEgMTQ4IDQ2OC41IDEzOSBMNDYyIDExOCBMNDU1LjYgMTM5IEM0NTMgMTQ4LjMgNDM5LjUgMTQ4LjUgNDM2IDEzOSBaIi8+PHBhdGggaWQ9ImEiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZmlsbD0iIzI5MjMxRSIgZD0iTTUzOSAxMDAgQzU0MiA5MSA1NTYgOTMgNTU2IDEwMyBWMTM3IEM1NTYgMTQ3IDU0MiAxNDkgNTM5IDE0MC4zIEM1MjcgMTUzIDUwMS43IDE0My41IDUwMS43IDEyMCBDNTAxLjcgOTcgNTI2IDg3IDUzOSAxMDAgWiBNNTIwIDEyMCBDNTIwIDEzMy43IDUzOC40IDEzMy43IDUzOC40IDEyMCBDNTM4LjQgMTA2LjUgNTIwIDEwNi41IDUyMCAxMjAgWiIvPjxwYXRoIGlkPSJ5IiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGZpbGw9IiMyOTIzMUUiIGQ9Ik01NjAuNSAxMDYgQzU1NiA5NSA1NzMgODkgNTc3IDEwMCBMNTg2LjUgMTIzLjcgTDU5NSAxMDAgQzU5OSA4OSA2MTUuNSA5NSA2MTEuMiAxMDYgTDU5NCAxNTAgQzU4OSAxNjIuNSA1ODMgMTY4IDU3MSAxNjggQzU1NCAxNjggNTU4IDE0OSA1NjguNSAxNTEgQzU3NCAxNTIgNTc3IDE1MCA1NzguNSAxNDMuNSBaIi8+PC9nPjwvc3ZnPg=="></span><h2>${step?'Check your email':'Forgot password?'}</h2>
  <p>${preview?'Preview only. No email will be sent and no password will change.':message}</p>
  <form id="resetForm">
- ${step?'<label>Verification code<input id="otp" required autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="6 digits"></label><label>New password<input type="password" required id="newPass" minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters"></label>':'<label>Username<input id="resetHandle" required autocomplete="username" autocapitalize="none" maxlength="24" pattern="[A-Za-z0-9_]{2,24}" placeholder="ada"></label>'}
+ ${step?'<label>Verification code<input id="otp" required autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="6 digits"></label><label>New password<input type="password" required id="newPass" minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters"></label>':'<label>Email or username<input id="resetHandle" required autocomplete="username" autocapitalize="none" maxlength="254" placeholder="ada@example.com or ada"></label>'}
  <div role="alert" id="resetErr"></div>
  <button id="resetButton" class="primary">${preview?(step?'Finish preview':'Preview next step'):(step?'Reset password':'Send code')}</button></form>
  ${step?'<button id="resend" class="link">Request another code</button>':''}
@@ -3148,7 +3148,7 @@ function forgotPassword(handle='',step=false){
  const done=busy(btn,step?'Updating password…':'Sending code…')
  try{
  if(!step){
- const user=$('resetHandle').value.toLowerCase()
+ const user=$('resetHandle').value.trim().toLowerCase()
  if(!preview)await api('forgot',{handle:user})
  if(btn.isConnected&&box.open)forgotPassword(user,true)
  }else{
@@ -3162,6 +3162,18 @@ function forgotPassword(handle='',step=false){
  }
 }
 function gate(){
+ const field=$('user')
+ $('identityLabel').textContent=signup?'Username':'Email or username'
+ field.placeholder=signup?'ada':'ada@example.com or ada'
+ field.maxLength=signup?24:254
+ if(signup){
+  if(field.value.includes('@')||field.value.length>24)field.value=''
+  field.pattern='[a-z0-9_]{2,24}'
+  field.title='Use 2–24 letters, digits or underscores'
+ }else{
+  field.removeAttribute('pattern')
+  field.removeAttribute('title')
+ }
  $('forgot').hidden=signup
  const paused=document.documentElement.hasAttribute('data-mail-paused')
  $('signupMail').hidden=!signup||!online
@@ -3179,6 +3191,7 @@ function gate(){
 }
 buttons.forEach(b=>$('mark').append(b.querySelector('svg').cloneNode(true)))
 $('user').oninput=()=>{
+ if(!signup)return
  $('user').value=$('user').value.toLowerCase()
  $('sample').textContent=(online?location.host+'/#tip=':'Your demo handle · @')+($('user').value||'ada')
 }
@@ -3204,7 +3217,7 @@ async function openOwner(){
 }
 $('auth').onsubmit=async e=>{
  e.preventDefault()
- const handle=$('user').value,name=$('person').value.trim(),password=$('pass').value
+ const handle=$('user').value.trim().toLowerCase(),name=$('person').value.trim(),password=$('pass').value
  const address=signup&&!$('signupAddress').disabled?$('signupAddress').value.trim():''
  if(signup&&!name)return $('authError').textContent='Enter your display name.'
  if(handle==='preview')return $('authError').textContent='Choose another username.'

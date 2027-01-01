@@ -87,6 +87,7 @@ export function mailer(db,mode,env=process.env,transport=fetch){
  if(!c||c.session!==session||c.exp<Date.now()||c.left--<=0)return send({error:'Request a new code.'},400)
  if(c.code!==input.code)return send({error:'Check the six-digit code.'},400)
  challenges.delete(h)
+ if(db.prepare('SELECT 1 FROM recovery WHERE address=? COLLATE NOCASE').get(c.address))return send({error:'This email is already linked to another account.'},409)
  db.prepare('INSERT INTO recovery VALUES(?,?)').run(h,c.address)
  if(input.alerts!==false)db.prepare('INSERT INTO subscriptions VALUES(?,?)').run(h,c.address)
  return status()

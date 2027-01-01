@@ -106,6 +106,7 @@ async function handle(req){
   return reply(await charge(storage,u,input))
  }
  if(!authorized(u)||user!==h)fail(401,'Session expired. Log in again.')
+ if(post&&action==='test-emails')return reply(await mail.sendSamples(storage,u))
  if(action==='email'){
   if(post){
    requireMail()

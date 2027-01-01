@@ -43,4 +43,21 @@ patch("done();if(save.isConnected)$('warn').textContent='Choose a readable image
 patch("render();refreshBank();await dashboard()", "render();refreshBank();await dashboard(false,null,state)")
 patch("function dashboard(quiet=false,origin=null)", "function dashboard(quiet=false,origin=null,initial=null)")
 patch("data=online?await api(account.id+'/owner'):localWallet()", "data=initial||(online?await api(account.id+'/owner'):localWallet())")
+patch(" $('verified').textContent=address",` $('verified').textContent=address
+ if(state.admin){
+  $('mailErr').insertAdjacentHTML('afterend','<details class="panel" style="margin-top:16px;text-align:left"><summary style="cursor:pointer;font-weight:700">Private admin</summary><p>Preview verification, password reset and a ₦10,000 tip in the inbox above. These samples won’t affect your account.</p><button type="button" class="primary" id="sendSamples">Send test emails</button><small role="status" id="sampleResult"></small></details>')
+  const send=$('sendSamples'),result=$('sampleResult')
+  send.onclick=async()=>{
+   if(send.disabled)return
+   const done=busy(send,'Sending…')
+   result.textContent=''
+   try{
+    const {failed}=await api(account.id+'/test-emails',{})
+    result.textContent=failed.length?'Couldn’t confirm delivery for '+failed.join(', ')+'.':'Resend accepted all three samples. Check your inbox.'
+   }catch(err){result.textContent=err.message}
+   finally{done()}
+  }
+ }`)
+patch("function connected(address,alerts){","function connected(address,alerts,admin=state.admin){state.admin=admin")
+patch("connected(data.address,data.alerts)","connected(data.address,data.alerts,data.admin)")
 writeFileSync('public/index.html',html)

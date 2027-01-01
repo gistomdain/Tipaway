@@ -6,11 +6,11 @@ const from=process.env.EMAIL_FROM?.trim()
 export const enabled=!!(key&&from&&process.env.VERCEL_ENV==='production')
 const mode='live'
 const transport=(...args)=>fetch(...args)
- async function deliver(to,title,body,token){
+ async function deliver(to,title,body,token,timeout=10000){
  const prefix=mode==='live'?'':'[Test] '
  const foot='TipAway · Manage email alerts under the notification bell.'
  const html=`<div style="background:#faf6ee;padding:26px;font:16px Arial;color:#301c13"><div style="max-width:440px;margin:auto;background:#fffefa;border-radius:22px;overflow:hidden"><div style="background:#fffefa;border-top:6px solid #E5701C;padding:26px 26px 0"><img src="cid:tipaway-logo" alt="TipAway" width="172" style="display:block;width:172px;max-width:100%;height:auto;border:0"></div><div style="padding:26px"><h2 style="font: bold 26px Georgia;margin:0">${prefix}${title}</h2><p style="line-height:1.6">${body}</p><small style="color:#725c4e">${foot}</small></div></div></div>`
- const r=await transport('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':token},body:JSON.stringify({attachments:[{filename:'TipAway-logo.png',content:logo,content_type:'image/png',content_id:'tipaway-logo'}],from,to:[to],subject:prefix+'TipAway · '+title,text:title+'\n'+body+'\n\n'+foot,html}),signal:AbortSignal.timeout(10000)})
+ const r=await transport('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':token},body:JSON.stringify({attachments:[{filename:'TipAway-logo.png',content:logo,content_type:'image/png',content_id:'tipaway-logo'}],from,to:[to],subject:prefix+'TipAway · '+title,text:title+'\n'+body+'\n\n'+foot,html}),signal:AbortSignal.timeout(timeout)})
  const result=await r.json().catch(()=>null)
  if(!r.ok||!result?.id){
   // Only record fixed categories. Provider messages can contain addresses.
@@ -79,7 +79,7 @@ export async function reset(store,h,{code,password}){
 }
 export async function settings(store,r,session,input){
  const u=r.data
- const state=()=>({enabled,address:u.email,alerts:!!u.alerts})
+ const state=()=>({enabled,admin:isMailAdmin(u),address:u.email,alerts:!!u.alerts})
  if(!input)return state()
  const {action,address,password,code,alerts}=input
  if(action==='start'&&!u.email){
@@ -109,4 +109,28 @@ export async function notifyTip(store,h,ref){
  }
  delete tip.mailPending
  await store.write(path,u,r.etag)
+}
+
+// Match only the verified account address, never a client-supplied recipient.
+export function isMailAdmin(u){
+ return !!u.email && emailPath(u.email)==='emails/466f5c1c53d4e46cafd1b47a20548d8f0a307c9f6f0d16674ea3bae6401c604d'
+}
+export async function sendSamples(store,u){
+ if(!isMailAdmin(u))store.fail(403,'Admin access required.')
+ if(!enabled)store.fail(503,'Email is unavailable right now.')
+ const path='limits/mail-samples',last=await store.read(path)
+ if(last&&Date.now()-last.data.at<60000)store.fail(429,'Please wait a minute between tests.')
+ await store.write(path,{at:Date.now()},last?.etag)
+ const samples=[
+  ['Verify your email','Your TipAway verification code is 482931. This sample code is inactive.'],
+  ['Reset your password','Your password reset code is 735208. This sample code is inactive. Your password has not changed.'],
+  ['Tip received','You received a ₦10,000 tip. This is a sample notification. No money moved.']
+ ]
+ const failed=[]
+ for(const [title,body] of samples){
+  if(title!==samples[0][0])await new Promise(resolve=>setTimeout(resolve,1000))
+  try{await deliver(u.email.toLowerCase(),'[Test] '+title,body,randomUUID(),8000)}
+  catch{failed.push(title)}
+ }
+ return {failed}
 }

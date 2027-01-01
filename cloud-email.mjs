@@ -1,7 +1,8 @@
 import {readFileSync} from 'node:fs'
 const logo=readFileSync(new URL('./TipAway-logo.png',import.meta.url)).toString('base64')
 import {createHash,createHmac,randomInt,randomUUID,timingSafeEqual} from 'node:crypto'
-const {RESEND_API_KEY:key,EMAIL_FROM:from}=process.env
+const key=process.env.RESEND_API_KEY?.trim()
+const from=process.env.EMAIL_FROM?.trim()
 export const enabled=!!(key&&from&&process.env.VERCEL_ENV==='production')
 const mode='live'
 const transport=(...args)=>fetch(...args)
@@ -10,7 +11,18 @@ const transport=(...args)=>fetch(...args)
  const foot='TipAway · Manage email alerts under the notification bell.'
  const html=`<div style="background:#faf6ee;padding:26px;font:16px Arial;color:#301c13"><div style="max-width:440px;margin:auto;background:#fffefa;border-radius:22px;overflow:hidden"><div style="background:#fffefa;border-top:6px solid #E5701C;padding:26px 26px 0"><img src="cid:tipaway-logo" alt="TipAway" width="172" style="display:block;width:172px;max-width:100%;height:auto;border:0"></div><div style="padding:26px"><h2 style="font: bold 26px Georgia;margin:0">${prefix}${title}</h2><p style="line-height:1.6">${body}</p><small style="color:#725c4e">${foot}</small></div></div></div>`
  const r=await transport('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':token},body:JSON.stringify({attachments:[{filename:'TipAway-logo.png',content:logo,content_type:'image/png',content_id:'tipaway-logo'}],from,to:[to],subject:prefix+'TipAway · '+title,text:title+'\n'+body+'\n\n'+foot,html}),signal:AbortSignal.timeout(10000)})
- if(!r.ok||!(await r.json()).id)throw Error('Email rejected')
+ const result=await r.json().catch(()=>null)
+ if(!r.ok||!result?.id){
+  // Only record fixed categories. Provider messages can contain addresses.
+  const message=String(result?.message||'')
+  const category=/only send testing|test emails|testing emails/i.test(message)?'test_only':
+   /domain.*verif|verif.*domain/i.test(message)?'domain_unverified':
+   /from.*field|sender address/i.test(message)?'sender_format':
+   /api.key/i.test(message)?'api_key':
+   /quota|rate limit/i.test(message)?'quota':'other'
+  console.error('Resend rejected request',r.status,category)
+  throw Error('Email rejected')
+ }
  }
 
 const emailPath=address=>'emails/'+createHash('sha256').update(address.trim().toLowerCase()).digest('hex')

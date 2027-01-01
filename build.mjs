@@ -27,11 +27,16 @@ patch('choose(10000)\n}\nfunction home()',`choose(10000)
  }
 }
 function home()`)
-patch("$('forgot').hidden=signup","$('forgot').hidden=true")
-patch("Use a unique password.","Save your password securely. Email recovery is not available yet.")
-patch('q("header button").hidden=true;init()',`$('emailOptions').hidden=true
- q('#dash button[onclick="emailSettings()"]').hidden=true
- q("header button").hidden=true;init()`)
+patch("Use a unique password.","Add a recovery email in your dashboard after signing up.")
+patch("Verify your email for password recovery. You can also receive tip and withdrawal alerts.","Verify your email to reset your password. Tip alerts are optional.")
+patch("Email me about tips and withdrawals","Email me when I receive a tip")
+const preview=html.match(/if\(!state.enabled&&!state.address\)\{[\s\S]*?(?= function connected\(address,alerts\))/)
+if(!preview)throw Error('Email preview section changed')
+patch(preview[0],`if(!state.enabled){
+ show(mark('pending')+'<h2>Email is unavailable</h2><p>We can’t send emails right now. Please try again later.</p>'+close)
+ return
+}
+`)
 patch('setInterval(()=>{if(!document.hidden&&online)syncInbox()},10000)', 'setInterval(()=>{if(!document.hidden&&online&&stateReady)syncInbox()},60000)')
 patch("done();if(save.isConnected)$('warn').textContent='Choose a readable image.'","if($('warn'))$('warn').textContent='Choose a readable image.'")
 patch("render();refreshBank();await dashboard()", "render();refreshBank();await dashboard(false,null,state)")

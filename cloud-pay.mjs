@@ -1,3 +1,4 @@
+import {notifyTip,enabled as canEmail} from './cloud-email.mjs'
 import {createHmac,timingSafeEqual} from 'node:crypto'
 const key=process.env.PAYSTACK_SECRET_KEY
 export const live=!!(process.env.VERCEL_ENV==='production'&&key?.startsWith('sk_live_')&&process.env.ENABLE_LIVE==='yes')
@@ -74,8 +75,16 @@ export async function verify({read,write,fail},handle,ref){
  const path='users/'+h,{data:u,etag}=await read(path)
  if(!u.tips.some(t=>t.ref===ref)){
   const id=Math.max(Date.now(),(u.tips[0]?.id||0)+1)
-  u.tips.unshift({id,ref,sum,text,at:Date.parse(v.paid_at)||id,method:v.channel==='card'?'Card':'Bank transfer'})
+  u.tips.unshift({id,ref,sum,text,...(canEmail&&u.alerts&&u.email?{mailPending:Date.now()}:{}),at:Date.parse(v.paid_at)||id,method:v.channel==='card'?'Card':'Bank transfer'})
   await write(path,u,etag)
+ }
+ if(u.tips.some(t=>t.ref===ref&&t.mailPending)){
+  try{await notifyTip({read,write},h,ref)}
+  catch(err){
+   console.error('Tip email pending')
+   // Let Paystack retry its signed webhook without failing the payer's receipt.
+   if(!handle)throw err
+  }
  }
  return {state:'success',sum}
 }

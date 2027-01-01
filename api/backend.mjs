@@ -1,3 +1,5 @@
+import {waitUntil} from '@vercel/functions'
+import * as mail from '../cloud-email.mjs'
 import {get,put,BlobPreconditionFailedError} from '@vercel/blob'
 import {randomBytes,createHash,timingSafeEqual,scrypt} from 'node:crypto'
 import {promisify} from 'node:util'
@@ -29,7 +31,7 @@ async function limit(req,group,max){
  if(recent.length>=max)fail(429,'Please wait a few minutes and try again.')
  await write(path,[...recent,Date.now()],r?.etag)
 }
-const storage={read,write,fail}
+const storage={read,write,fail,derive}
 async function handle(req){
  const url=new URL(req.url)
  const route=url.searchParams.get('route')||url.pathname.slice(5)
@@ -46,6 +48,18 @@ async function handle(req){
  const input=post?JSON.parse(raw):{}
  const [,user,sid]=req.headers.get('cookie')?.match(/(?:^|; *)__Host-tipaway=([a-z0-9_]{2,24})\.([a-f0-9]{64})(?:;|$)/)||[]
  const authorized=u=>sid&&u?.sessions?.[digest(sid)]>Date.now()
+ const requireMail=()=>{if(!mail.enabled)fail(503,'Email is unavailable right now. Please try again later.')}
+ if(post&&['forgot','reset'].includes(route)){
+  requireMail()
+  const h=input.handle
+  if(!valid(h))fail(400,'Enter your username.')
+  await limit(req,route,12)
+  if(route==='forgot'){
+   waitUntil(mail.forgot(storage,h).catch(err=>{if(err.status!==429)console.error('Recovery email failed')}))
+   return reply({ok:true})
+  }
+  return reply(await mail.reset(storage,h,input),cookie('',0))
+ }
  if(post&&route==='contact'){
   const {email,message}=input
   if(typeof email!=='string'||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||typeof message!=='string'||!message.trim()||message.length>1500)fail(400,'Check your email and message.')
@@ -90,6 +104,13 @@ async function handle(req){
   return reply(await charge(storage,u,input))
  }
  if(!authorized(u)||user!==h)fail(401,'Session expired. Log in again.')
+ if(action==='email'){
+  if(post){
+   requireMail()
+   await limit(req,'email',16)
+  }
+  return reply(await mail.settings(storage,r,digest(sid),post?input:null))
+ }
  if(action==='owner'){
   if(post){
    const {name,bio,photo}=input

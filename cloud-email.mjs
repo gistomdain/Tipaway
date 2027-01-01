@@ -1,0 +1,86 @@
+import {readFileSync} from 'node:fs'
+const logo=readFileSync(new URL('./TipAway-logo.png',import.meta.url)).toString('base64')
+import {createHmac,randomInt,randomUUID,timingSafeEqual} from 'node:crypto'
+const {RESEND_API_KEY:key,EMAIL_FROM:from}=process.env
+export const enabled=!!(key&&from&&process.env.VERCEL_ENV==='production')
+const mode='live'
+const transport=(...args)=>fetch(...args)
+ async function deliver(to,title,body,token){
+ const prefix=mode==='live'?'':'[Test] '
+ const foot='TipAway · Manage email alerts under the notification bell.'
+ const html=`<div style="background:#faf6ee;padding:26px;font:16px Arial;color:#301c13"><div style="max-width:440px;margin:auto;background:#fffefa;border-radius:22px;overflow:hidden"><div style="background:#fffefa;border-top:6px solid #E5701C;padding:26px 26px 0"><img src="cid:tipaway-logo" alt="TipAway" width="172" style="display:block;width:172px;max-width:100%;height:auto;border:0"></div><div style="padding:26px"><h2 style="font: bold 26px Georgia;margin:0">${prefix}${title}</h2><p style="line-height:1.6">${body}</p><small style="color:#725c4e">${foot}</small></div></div></div>`
+ const r=await transport('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':token},body:JSON.stringify({attachments:[{filename:'TipAway-logo.png',content:logo,content_type:'image/png',content_id:'tipaway-logo'}],from,to:[to],subject:prefix+'TipAway · '+title,text:title+'\n'+body+'\n\n'+foot,html}),signal:AbortSignal.timeout(10000)})
+ if(!r.ok||!(await r.json()).id)throw Error('Email rejected')
+ }
+
+const signature=(h,kind,id,code)=>createHmac('sha256',key).update(JSON.stringify([h,kind,id,code])).digest('hex')
+const invalid='That code is invalid or expired. Request a new one if needed.'
+async function issue(store,r,kind,address,session){
+ const u=r.data,h=u.profile.handle
+ if(u[kind]?.expires>Date.now()+540000)store.fail(429,'Wait a minute before requesting another code.')
+ const code=String(randomInt(100000,1000000)),id=randomUUID()
+ u[kind]={id,address,session,expires:Date.now()+600000,left:5,hash:signature(h,kind,id,code)}
+ await store.write('users/'+h,u,r.etag)
+ try{
+  await deliver(address,kind==='reset'?'Reset your password':'Verify your email',
+   'Your TipAway code for @'+h+' is '+code+'. It expires in 10 minutes. Never share this code. If you didn’t request it, ignore this email.',id)
+ }catch{store.fail(503,'Email delivery failed. Please try again in a minute.')}
+}
+async function check(store,r,kind,code,session){
+ const u=r.data,c=u[kind],h=u.profile.handle
+ if(!c||c.session!==session||c.expires<=Date.now()||!c.left)store.fail(400,invalid)
+ if(typeof code!=='string'||!/^\d{6}$/.test(code)||!timingSafeEqual(Buffer.from(c.hash),Buffer.from(signature(h,kind,c.id,code)))){
+  c.left--
+  await store.write('users/'+h,u,r.etag)
+  store.fail(400,invalid)
+ }
+ delete u[kind]
+ return c.address
+}
+export async function forgot(store,h){
+ const r=await store.read('users/'+h)
+ if(r?.data.email)await issue(store,r,'reset',r.data.email)
+}
+export async function reset(store,h,{code,password}){
+ if(typeof password!=='string'||password.length<8||password.length>128)store.fail(400,'Choose a password with 8 to 128 characters.')
+ const r=await store.read('users/'+h)
+ if(!r)store.fail(400,invalid)
+ const u=r.data
+ if(await check(store,r,'reset',code)!==u.email)store.fail(400,invalid)
+ u.salt=randomUUID()
+ u.hash=(await store.derive(password,u.salt)).toString('hex')
+ u.sessions={}
+ delete u.enroll
+ await store.write('users/'+h,u,r.etag)
+ return {ok:true}
+}
+export async function settings(store,r,session,input){
+ const u=r.data
+ const state=()=>({enabled,address:u.email,alerts:!!u.alerts})
+ if(!input)return state()
+ const {action,address,password,code,alerts}=input
+ if(action==='start'&&!u.email){
+  if(typeof address!=='string'||address.length>254||!/^[a-z0-9._%+\-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(address))store.fail(400,'Check your email address.')
+  if(typeof password!=='string'||password.length>128||!timingSafeEqual(await store.derive(password,u.salt),Buffer.from(u.hash,'hex')))store.fail(403,'Check your password.')
+  await issue(store,r,'enroll',address,session)
+  return {ok:true}
+ }
+ if(action==='verify'&&!u.email){
+  u.email=await check(store,r,'enroll',code,session)
+  u.alerts=alerts===true
+ }else if(u.email&&['on','off'].includes(action))u.alerts=action==='on'
+ else store.fail(400,'Please reopen email settings.')
+ await store.write('users/'+u.profile.handle,u,r.etag)
+ return state()
+}
+export async function notifyTip(store,h,ref){
+ if(!enabled)return
+ const path='users/'+h,r=await store.read(path),u=r.data
+ const tip=u.tips.find(t=>t.ref===ref)
+ if(!tip?.mailPending)return
+ if(u.alerts&&u.email&&Date.now()-tip.mailPending<23*3600000){
+  await deliver(u.email,'Tip received','You received a ₦'+tip.sum.toLocaleString('en-US')+' tip. Open your dashboard to see the details.','tip-'+ref)
+ }
+ delete tip.mailPending
+ await store.write(path,u,r.etag)
+}
